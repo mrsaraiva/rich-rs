@@ -34,7 +34,7 @@ jobs:
           # macOS arm64 only: macos-13 (last native Intel runner) is retiring.
           # x86_64-apple-darwin is cross-compilable on arm64 runners but dropped
           # as not worth the leg (shrinking Intel-Mac userbase).
-          - { target: aarch64-apple-darwin,      os: macos-14 }
+          - { target: aarch64-apple-darwin,      os: macos-15 }
           - { target: x86_64-pc-windows-msvc,    os: windows-2022 }
           - { target: aarch64-pc-windows-msvc,   os: windows-11-arm }
     runs-on: ${{ matrix.os }}

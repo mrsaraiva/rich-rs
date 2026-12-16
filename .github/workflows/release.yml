@@ -74,7 +74,7 @@ jobs:
           # (github.blog 2025-09-19); x86_64-apple-darwin is still cross-compilable
           # on the arm64 runners, but Intel Macs are a shrinking minority — dropped
           # as not worth the extra leg (re-add an x86_64 cross-build if ever needed).
-          - { target: aarch64-apple-darwin,      os: macos-14 }
+          - { target: aarch64-apple-darwin,      os: macos-15 }
           - { target: x86_64-pc-windows-msvc,    os: windows-2022 }
           - { target: aarch64-pc-windows-msvc,   os: windows-11-arm }
     runs-on: ${{ matrix.os }}
