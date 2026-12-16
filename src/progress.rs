@@ -2460,7 +2460,7 @@ mod tests {
 
         // Read some data first.
         let mut buf = [0u8; 3];
-        reader.read(&mut buf).unwrap();
+        reader.read_exact(&mut buf).unwrap();
 
         {
             let state = progress.state.lock().expect("mutex poisoned");
