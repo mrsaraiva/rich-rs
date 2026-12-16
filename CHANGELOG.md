@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-16
+
 ### Added
 
 - **`PureCapture`: deterministic, environment-independent console capture.**
@@ -19,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   allocator-independent accounting reported as `RenderUsage`. Each
   `print`/`print_segments`/`write_str` call is transactional: on a limit hit,
   I/O error or renderable panic, output, usage and hyperlink IDs roll back and
-  a structured `PureRenderError` is returned. The ambient `Console` behavior
+  a structured `PureRenderError` is returned. `PureRenderError` and
+  `RenderLimitKind` are `#[non_exhaustive]`. The ambient `Console` behavior
   is unchanged.
 
 ### Changed
