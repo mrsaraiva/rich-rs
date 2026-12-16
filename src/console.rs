@@ -423,9 +423,13 @@ impl ConsoleOptions {
 /// allocator-dependent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RenderLimits {
+    /// Maximum work units (one per segment plus one per UTF-8 input byte).
     pub max_work_units: u64,
+    /// Maximum intermediate bytes (segment records plus their text bytes).
     pub max_intermediate_bytes: u64,
+    /// Maximum allocated bytes (intermediate bytes plus retained output bytes).
     pub max_allocated_bytes: u64,
+    /// Maximum bytes written to the output buffer.
     pub max_output_bytes: u64,
 }
 
@@ -442,38 +446,61 @@ impl RenderLimits {
 /// Resources charged by deterministic pure rendering.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RenderUsage {
+    /// Work units charged so far.
     pub work_units: u64,
+    /// Intermediate bytes charged so far.
     pub intermediate_bytes: u64,
+    /// Allocated bytes charged so far.
     pub allocated_bytes: u64,
+    /// Output bytes written so far.
     pub output_bytes: u64,
 }
 
 /// A resource whose pure-render ceiling was exceeded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RenderLimitKind {
+    /// [`RenderLimits::max_work_units`] was exceeded.
     WorkUnits,
+    /// [`RenderLimits::max_intermediate_bytes`] was exceeded.
     IntermediateBytes,
+    /// [`RenderLimits::max_allocated_bytes`] was exceeded.
     AllocatedBytes,
+    /// [`RenderLimits::max_output_bytes`] was exceeded.
     OutputBytes,
 }
 
 /// Structured failure from deterministic pure rendering.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PureRenderError {
+    /// The requested capabilities contradict each other (for example,
+    /// hyperlinks without a non-dumb terminal).
     InvalidCapabilities {
+        /// Requested terminal capability.
         is_terminal: bool,
+        /// Requested dumb-terminal capability.
         is_dumb_terminal: bool,
+        /// Requested hyperlink capability.
         hyperlinks: bool,
     },
+    /// A resource ceiling from [`RenderLimits`] would have been exceeded.
     LimitExceeded {
+        /// The resource whose ceiling was hit.
         kind: RenderLimitKind,
+        /// Total usage the rejected operation would have reached.
         attempted: u64,
+        /// The configured ceiling for that resource.
         maximum: u64,
     },
+    /// The underlying writer reported an I/O error.
     Io {
+        /// The I/O error kind.
         kind: io::ErrorKind,
+        /// The I/O error message.
         message: String,
     },
+    /// A renderable panicked during the operation; the panic was contained.
     Panic,
 }
 
@@ -521,6 +548,11 @@ pub struct PureConsoleOptions {
 }
 
 impl PureConsoleOptions {
+    /// Builds pure options from explicit capabilities and limits.
+    ///
+    /// `console.is_terminal` is overwritten with `is_terminal`. Returns
+    /// [`PureRenderError::InvalidCapabilities`] when `hyperlinks` is requested
+    /// without a terminal or with a dumb terminal.
     pub fn new(
         mut console: ConsoleOptions,
         is_terminal: bool,
@@ -546,9 +578,12 @@ impl PureConsoleOptions {
     }
 }
 
+/// The final result of a [`PureCapture`], returned by [`PureCapture::finish`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PureRenderOutput {
+    /// Every byte written by successful operations.
     pub bytes: Vec<u8>,
+    /// Resources charged by successful operations.
     pub usage: RenderUsage,
 }
 
@@ -662,6 +697,7 @@ pub struct PureCapture {
 }
 
 impl PureCapture {
+    /// Creates a capture that renders with exactly the given options.
     pub fn new(options: PureConsoleOptions) -> Self {
         let budget = Arc::new(Mutex::new(PureBudgetState {
             limits: options.limits,
@@ -682,6 +718,9 @@ impl PureCapture {
         Self { console, budget }
     }
 
+    /// Renders and captures `renderable`, like [`Console::print`].
+    ///
+    /// On failure, output, usage, and hyperlink IDs are rolled back.
     pub fn print<R: Renderable + ?Sized>(
         &mut self,
         renderable: &R,
@@ -696,18 +735,26 @@ impl PureCapture {
         })
     }
 
+    /// Captures pre-rendered segments, like [`Console::print_segments`].
+    ///
+    /// On failure, output, usage, and hyperlink IDs are rolled back.
     pub fn print_segments(&mut self, segments: &Segments) -> Result<(), PureRenderError> {
         self.transaction(|console| console.print_segments(segments))
     }
 
+    /// Captures raw text, like [`Console::write_str`].
+    ///
+    /// On failure, output, usage, and hyperlink IDs are rolled back.
     pub fn write_str(&mut self, text: &str) -> Result<(), PureRenderError> {
         self.transaction(|console| console.write_str(text))
     }
 
+    /// Bytes captured so far.
     pub fn bytes(&self) -> &[u8] {
         &self.console.writer.bytes
     }
 
+    /// Resources charged so far.
     pub fn usage(&self) -> RenderUsage {
         self.budget
             .lock()
@@ -715,6 +762,7 @@ impl PureCapture {
             .unwrap_or_default()
     }
 
+    /// Consumes the capture and returns its bytes and final usage.
     pub fn finish(self) -> PureRenderOutput {
         let usage = self
             .budget
