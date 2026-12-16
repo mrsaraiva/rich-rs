@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::env;
 use std::fs::OpenOptions;
 use std::io::{self, Stdout, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crossterm::terminal::{self, ClearType};
@@ -413,6 +414,367 @@ impl ConsoleOptions {
     }
 }
 
+/// Deterministic resource ceilings for a pure capture.
+///
+/// Work is charged as one unit per segment plus one unit per UTF-8 input byte.
+/// Intermediate bytes are charged as the segment records plus their text bytes.
+/// Allocated bytes include intermediate bytes and every byte retained in the
+/// output buffer. These accounting rules are deliberately stable rather than
+/// allocator-dependent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RenderLimits {
+    pub max_work_units: u64,
+    pub max_intermediate_bytes: u64,
+    pub max_allocated_bytes: u64,
+    pub max_output_bytes: u64,
+}
+
+impl RenderLimits {
+    /// No practical ceiling. Prefer explicit finite values at trust boundaries.
+    pub const UNLIMITED: Self = Self {
+        max_work_units: u64::MAX,
+        max_intermediate_bytes: u64::MAX,
+        max_allocated_bytes: u64::MAX,
+        max_output_bytes: u64::MAX,
+    };
+}
+
+/// Resources charged by deterministic pure rendering.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RenderUsage {
+    pub work_units: u64,
+    pub intermediate_bytes: u64,
+    pub allocated_bytes: u64,
+    pub output_bytes: u64,
+}
+
+/// A resource whose pure-render ceiling was exceeded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenderLimitKind {
+    WorkUnits,
+    IntermediateBytes,
+    AllocatedBytes,
+    OutputBytes,
+}
+
+/// Structured failure from deterministic pure rendering.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PureRenderError {
+    InvalidCapabilities {
+        is_terminal: bool,
+        is_dumb_terminal: bool,
+        hyperlinks: bool,
+    },
+    LimitExceeded {
+        kind: RenderLimitKind,
+        attempted: u64,
+        maximum: u64,
+    },
+    Io {
+        kind: io::ErrorKind,
+        message: String,
+    },
+    Panic,
+}
+
+impl std::fmt::Display for PureRenderError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidCapabilities {
+                is_terminal,
+                is_dumb_terminal,
+                hyperlinks,
+            } => write!(
+                formatter,
+                "invalid pure console capabilities: terminal={is_terminal}, dumb={is_dumb_terminal}, hyperlinks={hyperlinks}"
+            ),
+            Self::LimitExceeded {
+                kind,
+                attempted,
+                maximum,
+            } => write!(
+                formatter,
+                "pure render {kind:?} limit exceeded: attempted {attempted}, maximum {maximum}"
+            ),
+            Self::Io { kind, message } => {
+                write!(formatter, "pure render I/O error ({kind:?}): {message}")
+            }
+            Self::Panic => formatter.write_str("pure render panicked"),
+        }
+    }
+}
+
+impl std::error::Error for PureRenderError {}
+
+/// All host-sensitive inputs for a deterministic capture.
+///
+/// Construction performs no environment, terminal, debug-file, or capability
+/// discovery. `console` supplies dimensions, encoding, theme, and color system;
+/// terminal, dumb-terminal, and hyperlink capabilities are explicit here.
+#[derive(Debug, Clone)]
+pub struct PureConsoleOptions {
+    console: ConsoleOptions,
+    is_terminal: bool,
+    is_dumb_terminal: bool,
+    hyperlinks: bool,
+    limits: RenderLimits,
+}
+
+impl PureConsoleOptions {
+    pub fn new(
+        mut console: ConsoleOptions,
+        is_terminal: bool,
+        is_dumb_terminal: bool,
+        hyperlinks: bool,
+        limits: RenderLimits,
+    ) -> Result<Self, PureRenderError> {
+        if hyperlinks && (!is_terminal || is_dumb_terminal) {
+            return Err(PureRenderError::InvalidCapabilities {
+                is_terminal,
+                is_dumb_terminal,
+                hyperlinks,
+            });
+        }
+        console.is_terminal = is_terminal;
+        Ok(Self {
+            console,
+            is_terminal,
+            is_dumb_terminal,
+            hyperlinks,
+            limits,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PureRenderOutput {
+    pub bytes: Vec<u8>,
+    pub usage: RenderUsage,
+}
+
+#[derive(Debug)]
+struct PureBudgetState {
+    limits: RenderLimits,
+    usage: RenderUsage,
+    failure: Option<PureRenderError>,
+}
+
+impl PureBudgetState {
+    fn attempted(current: u64, additional: u64) -> u64 {
+        current.saturating_add(additional)
+    }
+
+    fn reserve(
+        &mut self,
+        work: u64,
+        intermediate: u64,
+        allocated: u64,
+        output: u64,
+    ) -> Result<(), PureRenderError> {
+        let attempted = RenderUsage {
+            work_units: Self::attempted(self.usage.work_units, work),
+            intermediate_bytes: Self::attempted(self.usage.intermediate_bytes, intermediate),
+            allocated_bytes: Self::attempted(self.usage.allocated_bytes, allocated),
+            output_bytes: Self::attempted(self.usage.output_bytes, output),
+        };
+        let checks = [
+            (
+                RenderLimitKind::WorkUnits,
+                attempted.work_units,
+                self.limits.max_work_units,
+            ),
+            (
+                RenderLimitKind::IntermediateBytes,
+                attempted.intermediate_bytes,
+                self.limits.max_intermediate_bytes,
+            ),
+            (
+                RenderLimitKind::AllocatedBytes,
+                attempted.allocated_bytes,
+                self.limits.max_allocated_bytes,
+            ),
+            (
+                RenderLimitKind::OutputBytes,
+                attempted.output_bytes,
+                self.limits.max_output_bytes,
+            ),
+        ];
+        if let Some((kind, attempted, maximum)) = checks
+            .into_iter()
+            .find(|(_, attempted, maximum)| attempted > maximum)
+        {
+            let error = PureRenderError::LimitExceeded {
+                kind,
+                attempted,
+                maximum,
+            };
+            self.failure = Some(error.clone());
+            return Err(error);
+        }
+        self.usage = attempted;
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+struct PureCaptureWriter {
+    bytes: Vec<u8>,
+    budget: Arc<Mutex<PureBudgetState>>,
+}
+
+impl Write for PureCaptureWriter {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        let additional = u64::try_from(buffer.len()).unwrap_or(u64::MAX);
+        let result = self
+            .budget
+            .lock()
+            .map_err(|_| io::Error::other("pure render budget lock poisoned"))?
+            .reserve(0, 0, additional, additional);
+        if let Err(error) = result {
+            return Err(io::Error::other(error));
+        }
+        self.bytes.extend_from_slice(buffer);
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum ConsoleExecutionPolicy {
+    Ambient,
+    Pure {
+        is_terminal: bool,
+        is_dumb_terminal: bool,
+        hyperlinks: bool,
+    },
+}
+
+/// A deterministic, environment-independent console capture.
+///
+/// Each operation is transactional: a failure restores output, accounting,
+/// and hyperlink identity state to their values before the call.
+pub struct PureCapture {
+    console: Console<PureCaptureWriter>,
+    budget: Arc<Mutex<PureBudgetState>>,
+}
+
+impl PureCapture {
+    pub fn new(options: PureConsoleOptions) -> Self {
+        let budget = Arc::new(Mutex::new(PureBudgetState {
+            limits: options.limits,
+            usage: RenderUsage::default(),
+            failure: None,
+        }));
+        let writer = PureCaptureWriter {
+            bytes: Vec::new(),
+            budget: Arc::clone(&budget),
+        };
+        let mut console = Console::with_writer(writer, options.console);
+        console.execution_policy = ConsoleExecutionPolicy::Pure {
+            is_terminal: options.is_terminal,
+            is_dumb_terminal: options.is_dumb_terminal,
+            hyperlinks: options.hyperlinks,
+        };
+        console.budget = Some(Arc::clone(&budget));
+        Self { console, budget }
+    }
+
+    pub fn print<R: Renderable + ?Sized>(
+        &mut self,
+        renderable: &R,
+        style: Option<Style>,
+        justify: Option<JustifyMethod>,
+        overflow: Option<OverflowMethod>,
+        no_wrap: bool,
+        end: &str,
+    ) -> Result<(), PureRenderError> {
+        self.transaction(|console| {
+            console.print(renderable, style, justify, overflow, no_wrap, end)
+        })
+    }
+
+    pub fn print_segments(&mut self, segments: &Segments) -> Result<(), PureRenderError> {
+        self.transaction(|console| console.print_segments(segments))
+    }
+
+    pub fn write_str(&mut self, text: &str) -> Result<(), PureRenderError> {
+        self.transaction(|console| console.write_str(text))
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.console.writer.bytes
+    }
+
+    pub fn usage(&self) -> RenderUsage {
+        self.budget
+            .lock()
+            .map(|state| state.usage)
+            .unwrap_or_default()
+    }
+
+    pub fn finish(self) -> PureRenderOutput {
+        let usage = self
+            .budget
+            .lock()
+            .map(|state| state.usage)
+            .unwrap_or_default();
+        PureRenderOutput {
+            bytes: self.console.writer.bytes,
+            usage,
+        }
+    }
+
+    fn transaction(
+        &mut self,
+        operation: impl FnOnce(&mut Console<PureCaptureWriter>) -> io::Result<()>,
+    ) -> Result<(), PureRenderError> {
+        let output_len = self.console.writer.bytes.len();
+        let usage = self.usage();
+        let link_ids = self.console.link_ids.clone();
+        let next_link_id = self.console.next_link_id;
+        let result = catch_unwind(AssertUnwindSafe(|| operation(&mut self.console)));
+        match result {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(error)) => {
+                let structured = self
+                    .budget
+                    .lock()
+                    .ok()
+                    .and_then(|mut state| state.failure.take())
+                    .unwrap_or_else(|| PureRenderError::Io {
+                        kind: error.kind(),
+                        message: error.to_string(),
+                    });
+                self.rollback(output_len, usage, link_ids, next_link_id);
+                Err(structured)
+            }
+            Err(_) => {
+                self.rollback(output_len, usage, link_ids, next_link_id);
+                Err(PureRenderError::Panic)
+            }
+        }
+    }
+
+    fn rollback(
+        &mut self,
+        output_len: usize,
+        usage: RenderUsage,
+        link_ids: HashMap<Arc<str>, Arc<str>>,
+        next_link_id: u64,
+    ) {
+        self.console.writer.bytes.truncate(output_len);
+        self.console.link_ids = link_ids;
+        self.console.next_link_id = next_link_id;
+        if let Ok(mut state) = self.budget.lock() {
+            state.usage = usage;
+            state.failure = None;
+        }
+    }
+}
+
 // ============================================================================
 // Console (Generic over Writer)
 // ============================================================================
@@ -480,6 +842,10 @@ pub struct Console<W: Write = Stdout> {
     record_buffer: Arc<Mutex<Vec<Segment>>>,
     /// Render hooks stack.
     render_hooks: Vec<Box<dyn Fn(&Segments) -> Segments + Send + Sync>>,
+    /// Ambient behavior or explicit pure-capture capabilities.
+    execution_policy: ConsoleExecutionPolicy,
+    /// Deterministic accounting enabled only for pure capture.
+    budget: Option<Arc<Mutex<PureBudgetState>>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -539,6 +905,8 @@ impl Console<Stdout> {
             record: false,
             record_buffer: Arc::new(Mutex::new(Vec::new())),
             render_hooks: Vec::new(),
+            execution_policy: ConsoleExecutionPolicy::Ambient,
+            budget: None,
         }
     }
 
@@ -615,6 +983,8 @@ impl Console<Stdout> {
             record: false,
             record_buffer: Arc::new(Mutex::new(Vec::new())),
             render_hooks: Vec::new(),
+            execution_policy: ConsoleExecutionPolicy::Ambient,
+            budget: None,
         }
     }
 
@@ -742,6 +1112,51 @@ impl Console<Vec<u8>> {
 }
 
 impl<W: Write> Console<W> {
+    fn debug_logging_enabled(&self) -> bool {
+        matches!(self.execution_policy, ConsoleExecutionPolicy::Ambient)
+    }
+
+    fn hyperlinks_enabled(&self) -> bool {
+        match self.execution_policy {
+            ConsoleExecutionPolicy::Ambient => self.is_terminal() && !self.is_dumb_terminal(),
+            ConsoleExecutionPolicy::Pure { hyperlinks, .. } => hyperlinks,
+        }
+    }
+
+    fn uses_segment_render_mode(&self) -> bool {
+        match self.execution_policy {
+            ConsoleExecutionPolicy::Ambient => {
+                cfg!(windows) && detect_windows_render_mode() == WindowsRenderMode::Segment
+            }
+            ConsoleExecutionPolicy::Pure { .. } => false,
+        }
+    }
+
+    fn render_console(&self, options: ConsoleOptions) -> Console<Stdout> {
+        let mut console = Console::<Stdout>::with_options(options);
+        console.execution_policy = self.execution_policy;
+        console
+    }
+
+    fn charge_segments(&self, segments: &Segments) -> io::Result<()> {
+        let Some(budget) = self.budget.as_ref() else {
+            return Ok(());
+        };
+        let segment_count = u64::try_from(segments.len()).unwrap_or(u64::MAX);
+        let text_bytes = segments.iter().fold(0_u64, |total, segment| {
+            total.saturating_add(u64::try_from(segment.text.len()).unwrap_or(u64::MAX))
+        });
+        let record_bytes = segment_count
+            .saturating_mul(u64::try_from(std::mem::size_of::<Segment>()).unwrap_or(u64::MAX));
+        let intermediate = text_bytes.saturating_add(record_bytes);
+        let work = text_bytes.saturating_add(segment_count);
+        budget
+            .lock()
+            .map_err(|_| io::Error::other("pure render budget lock poisoned"))?
+            .reserve(work, intermediate, intermediate, 0)
+            .map_err(io::Error::other)
+    }
+
     fn link_id_for_url(&mut self, url: &Arc<str>) -> Arc<str> {
         if let Some(existing) = self.link_ids.get(url) {
             return existing.clone();
@@ -780,6 +1195,8 @@ impl<W: Write> Console<W> {
             record: false,
             record_buffer: Arc::new(Mutex::new(Vec::new())),
             render_hooks: Vec::new(),
+            execution_policy: ConsoleExecutionPolicy::Ambient,
+            budget: None,
         }
     }
 
@@ -865,17 +1282,27 @@ impl<W: Write> Console<W> {
 
     /// Check if the console is writing to a terminal.
     pub fn is_terminal(&self) -> bool {
-        self.force_terminal.unwrap_or(self.options.is_terminal)
+        match self.execution_policy {
+            ConsoleExecutionPolicy::Ambient => {
+                self.force_terminal.unwrap_or(self.options.is_terminal)
+            }
+            ConsoleExecutionPolicy::Pure { is_terminal, .. } => is_terminal,
+        }
     }
 
     /// Check if the terminal is considered "dumb" (no cursor control).
     pub fn is_dumb_terminal(&self) -> bool {
-        match env::var("TERM") {
-            Ok(term) => {
-                let t = term.to_lowercase();
-                t == "dumb" || t == "unknown"
-            }
-            Err(_) => false,
+        match self.execution_policy {
+            ConsoleExecutionPolicy::Pure {
+                is_dumb_terminal, ..
+            } => is_dumb_terminal,
+            ConsoleExecutionPolicy::Ambient => match env::var("TERM") {
+                Ok(term) => {
+                    let t = term.to_lowercase();
+                    t == "dumb" || t == "unknown"
+                }
+                Err(_) => false,
+            },
         }
     }
 
@@ -1236,7 +1663,8 @@ impl<W: Write> Console<W> {
         if self.quiet {
             return Ok(());
         }
-        if cfg!(windows) && detect_windows_render_mode() == WindowsRenderMode::Segment {
+        self.charge_segments(segments)?;
+        if self.uses_segment_render_mode() {
             return self.print_segments_segment_mode(segments);
         }
 
@@ -1350,13 +1778,15 @@ impl<W: Write> Console<W> {
 
         let mut current = StyleState::DEFAULT;
         let mut used_sgr = false;
-        let hyperlinks_enabled = self.is_terminal() && !self.is_dumb_terminal();
+        let hyperlinks_enabled = self.hyperlinks_enabled();
         let mut current_link: Option<(Arc<str>, Option<Arc<str>>)> = None;
         let mut hyperlink_manual = false;
 
         for segment in segments.iter() {
             if let Some(control) = &segment.control {
-                debug_segments_log(format_args!("[control][streaming] {:?}", control));
+                if self.debug_logging_enabled() {
+                    debug_segments_log(format_args!("[control][streaming] {:?}", control));
+                }
                 // Emit terminal controls regardless of style state.
                 // Control sequences generally do not alter SGR state.
                 match control {
@@ -1438,7 +1868,7 @@ impl<W: Write> Console<W> {
             }
 
             if let Some(color_system) = self.color_system {
-                if debug_segments_match_text(&segment.text) {
+                if self.debug_logging_enabled() && debug_segments_match_text(&segment.text) {
                     debug_segments_log(format_args!(
                         "[segment][streaming] text={:?} style={:?} color_system={:?}",
                         segment.text, segment.style, self.color_system
@@ -1448,7 +1878,7 @@ impl<W: Write> Console<W> {
                 let diff = current.sgr_diff(target, color_system);
                 if !diff.is_empty() {
                     write!(self.writer, "\x1b[{}m", diff)?;
-                    if debug_segments_match_text(&segment.text) {
+                    if self.debug_logging_enabled() && debug_segments_match_text(&segment.text) {
                         debug_ansi_log(format_args!(
                             "[ansi][streaming] text={:?} sgr=\\x1b[{}m target={:?}",
                             segment.text, diff, target
@@ -1459,7 +1889,7 @@ impl<W: Write> Console<W> {
                 write!(self.writer, "{}", segment.text)?;
                 current = target;
             } else {
-                if debug_segments_match_text(&segment.text) {
+                if self.debug_logging_enabled() && debug_segments_match_text(&segment.text) {
                     debug_segments_log(format_args!(
                         "[segment][streaming] text={:?} style={:?} color_system=None",
                         segment.text, segment.style
@@ -1477,20 +1907,24 @@ impl<W: Write> Console<W> {
         // Reset at the end so terminal state doesn't leak past the renderable.
         if self.color_system.is_some() && used_sgr && current != StyleState::DEFAULT {
             write!(self.writer, "\x1b[0m")?;
-            debug_ansi_log(format_args!("[ansi][streaming] tail-reset=\\x1b[0m"));
+            if self.debug_logging_enabled() {
+                debug_ansi_log(format_args!("[ansi][streaming] tail-reset=\\x1b[0m"));
+            }
         }
 
         self.writer.flush()
     }
 
     fn print_segments_segment_mode(&mut self, segments: &Segments) -> io::Result<()> {
-        let hyperlinks_enabled = self.is_terminal() && !self.is_dumb_terminal();
+        let hyperlinks_enabled = self.hyperlinks_enabled();
         let mut current_link: Option<(Arc<str>, Option<Arc<str>>)> = None;
         let mut hyperlink_manual = false;
 
         for segment in segments.iter() {
             if let Some(control) = &segment.control {
-                debug_segments_log(format_args!("[control][segment] {:?}", control));
+                if self.debug_logging_enabled() {
+                    debug_segments_log(format_args!("[control][segment] {:?}", control));
+                }
                 match control {
                     ControlType::Bell => write!(self.writer, "\x07")?,
                     ControlType::CarriageReturn => write!(self.writer, "\r")?,
@@ -1563,7 +1997,7 @@ impl<W: Write> Console<W> {
             }
 
             if let Some(style) = segment.style {
-                if debug_segments_match_text(&segment.text) {
+                if self.debug_logging_enabled() && debug_segments_match_text(&segment.text) {
                     debug_segments_log(format_args!(
                         "[segment][segment] text={:?} style={:?} color_system={:?}",
                         segment.text, style, self.color_system
@@ -1571,7 +2005,7 @@ impl<W: Write> Console<W> {
                 }
                 if let Some(color_system) = self.color_system {
                     let styled = style.render(&segment.text, color_system);
-                    if debug_segments_match_text(&segment.text) {
+                    if self.debug_logging_enabled() && debug_segments_match_text(&segment.text) {
                         let sgr = styled
                             .strip_prefix("\x1b[")
                             .and_then(|rest| rest.split_once('m').map(|(a, _)| a))
@@ -1586,7 +2020,7 @@ impl<W: Write> Console<W> {
                     write!(self.writer, "{}", segment.text)?;
                 }
             } else {
-                if debug_segments_match_text(&segment.text) {
+                if self.debug_logging_enabled() && debug_segments_match_text(&segment.text) {
                     debug_segments_log(format_args!(
                         "[segment][segment] text={:?} style=None color_system={:?}",
                         segment.text, self.color_system
@@ -1644,7 +2078,7 @@ impl<W: Write> Console<W> {
 
         // Create a temp Console<Stdout> for the rendering call.
         // Console::with_options() initializes console fields from options.
-        let temp_console = Console::<Stdout>::with_options(options.clone());
+        let temp_console = self.render_console(options.clone());
 
         // Render to segments
         let segments = renderable.render(&temp_console, &options);
@@ -1689,7 +2123,11 @@ impl<W: Write> Console<W> {
             segments = wrapped;
         }
 
-        let should_disable_wrap = self.options.disable_line_wrap && atty::is(atty::Stream::Stdout);
+        let should_disable_wrap = self.options.disable_line_wrap
+            && match self.execution_policy {
+                ConsoleExecutionPolicy::Ambient => atty::is(atty::Stream::Stdout),
+                ConsoleExecutionPolicy::Pure { .. } => self.is_terminal(),
+            };
         if should_disable_wrap {
             // Disable automatic line wrap (DECAWM) so output can use full width
             // without terminals inserting an extra wrapped line.
@@ -3400,6 +3838,190 @@ mod tests {
     use super::*;
     use crate::Control;
     use crate::StyleMeta;
+
+    fn pure_options(limits: RenderLimits) -> PureConsoleOptions {
+        PureConsoleOptions::new(
+            ConsoleOptions {
+                is_terminal: true,
+                color_system: Some(ColorSystem::Standard),
+                disable_line_wrap: false,
+                ..ConsoleOptions::default()
+            },
+            true,
+            false,
+            true,
+            limits,
+        )
+        .unwrap()
+    }
+
+    struct CapabilityProbe;
+
+    impl Renderable for CapabilityProbe {
+        fn render(&self, console: &Console, _options: &ConsoleOptions) -> Segments {
+            Segments::from(Segment::new(format!(
+                "terminal={};dumb={}",
+                console.is_terminal(),
+                console.is_dumb_terminal()
+            )))
+        }
+    }
+
+    struct PanicRenderable;
+
+    impl Renderable for PanicRenderable {
+        fn render(&self, _console: &Console, _options: &ConsoleOptions) -> Segments {
+            panic!("intentional pure-render test panic")
+        }
+    }
+
+    #[test]
+    fn test_pure_capture_exact_limits_and_transactional_failure() {
+        let segments = Segments::from(vec![Segment::new("abc")]);
+        let mut baseline = PureCapture::new(pure_options(RenderLimits::UNLIMITED));
+        baseline.print_segments(&segments).unwrap();
+        let exact = baseline.usage();
+        assert_eq!(exact.work_units, 4);
+        assert_eq!(exact.output_bytes, 3);
+
+        let limits = RenderLimits {
+            max_work_units: exact.work_units,
+            max_intermediate_bytes: exact.intermediate_bytes,
+            max_allocated_bytes: exact.allocated_bytes,
+            max_output_bytes: exact.output_bytes,
+        };
+        let mut accepted = PureCapture::new(pure_options(limits));
+        accepted.print_segments(&segments).unwrap();
+        assert_eq!(accepted.bytes(), b"abc");
+        assert_eq!(accepted.usage(), exact);
+
+        let cases = [
+            (
+                RenderLimitKind::WorkUnits,
+                RenderLimits {
+                    max_work_units: exact.work_units - 1,
+                    ..RenderLimits::UNLIMITED
+                },
+            ),
+            (
+                RenderLimitKind::IntermediateBytes,
+                RenderLimits {
+                    max_intermediate_bytes: exact.intermediate_bytes - 1,
+                    ..RenderLimits::UNLIMITED
+                },
+            ),
+            (
+                RenderLimitKind::AllocatedBytes,
+                RenderLimits {
+                    max_allocated_bytes: exact.allocated_bytes - 1,
+                    ..RenderLimits::UNLIMITED
+                },
+            ),
+            (
+                RenderLimitKind::OutputBytes,
+                RenderLimits {
+                    max_output_bytes: exact.output_bytes - 1,
+                    ..RenderLimits::UNLIMITED
+                },
+            ),
+        ];
+        for (expected_kind, limits) in cases {
+            let mut capture = PureCapture::new(pure_options(limits));
+            let error = capture.print_segments(&segments).unwrap_err();
+            assert!(matches!(
+                error,
+                PureRenderError::LimitExceeded { kind, .. } if kind == expected_kind
+            ));
+            assert!(capture.bytes().is_empty());
+            assert_eq!(capture.usage(), RenderUsage::default());
+        }
+    }
+
+    #[test]
+    fn test_pure_capture_rejects_contradictory_capabilities() {
+        let error = PureConsoleOptions::new(
+            ConsoleOptions::default(),
+            false,
+            false,
+            true,
+            RenderLimits::UNLIMITED,
+        )
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            PureRenderError::InvalidCapabilities {
+                is_terminal: false,
+                is_dumb_terminal: false,
+                hyperlinks: true
+            }
+        ));
+    }
+
+    #[test]
+    fn test_pure_capture_contains_panics_and_rolls_back() {
+        let mut capture = PureCapture::new(pure_options(RenderLimits::UNLIMITED));
+        capture.write_str("prefix").unwrap();
+        let before = capture.usage();
+
+        let error = capture
+            .print(&PanicRenderable, None, None, None, false, "\n")
+            .unwrap_err();
+
+        assert_eq!(error, PureRenderError::Panic);
+        assert_eq!(capture.bytes(), b"prefix");
+        assert_eq!(capture.usage(), before);
+    }
+
+    #[test]
+    fn test_pure_capture_ignores_ambient_inputs() {
+        const CHILD: &str = "RICH_RS_PURE_CAPTURE_TEST_CHILD";
+        if env::var_os(CHILD).is_some() {
+            let segment_path = env::var("RICH_RS_DEBUG_SEGMENTS_FILE").unwrap();
+            let ansi_path = env::var("RICH_RS_DEBUG_ANSI_FILE").unwrap();
+            let style = Style::parse("bold red").unwrap();
+            let meta = StyleMeta::with_link("https://example.invalid");
+            let segments = Segments::from(vec![Segment::styled_with_meta("linked", style, meta)]);
+            let mut capture = PureCapture::new(pure_options(RenderLimits::UNLIMITED));
+            capture
+                .print(&CapabilityProbe, None, None, None, false, "\n")
+                .unwrap();
+            capture.print_segments(&segments).unwrap();
+            let output = String::from_utf8_lossy(capture.bytes());
+            assert!(output.contains("terminal=true;dumb=false"));
+            assert!(output.contains("\x1b["));
+            assert!(output.contains("\x1b]8;"));
+            assert!(!std::path::Path::new(&segment_path).exists());
+            assert!(!std::path::Path::new(&ansi_path).exists());
+            return;
+        }
+
+        let nonce = format!("{}-{:?}", std::process::id(), SystemTime::now());
+        let sanitized = nonce.replace([' ', ':', '.', '{', '}'], "_");
+        let segment_path = env::temp_dir().join(format!("rich-rs-pure-segments-{sanitized}"));
+        let ansi_path = env::temp_dir().join(format!("rich-rs-pure-ansi-{sanitized}"));
+        let output = std::process::Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "console::tests::test_pure_capture_ignores_ambient_inputs",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("TERM", "dumb")
+            .env("RICH_RS_WINDOWS_RENDER_MODE", "segment")
+            .env("RICH_RS_DEBUG_SEGMENTS_FILE", &segment_path)
+            .env("RICH_RS_DEBUG_ANSI_FILE", &ansi_path)
+            .env("RICH_RS_DEBUG_SEGMENTS_FILTER", "linked")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "child failed:\nstdout={}\nstderr={}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(!segment_path.exists());
+        assert!(!ansi_path.exists());
+    }
 
     // ==================== JustifyMethod tests ====================
 

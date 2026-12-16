@@ -84,6 +84,8 @@ pub use color::{
 };
 pub use console::{
     Console, ConsoleOptions, JustifyMethod, OverflowMethod, PagerContext, PagerOptions,
+    PureCapture, PureConsoleOptions, PureRenderError, PureRenderOutput, RenderLimitKind,
+    RenderLimits, RenderUsage,
 };
 pub use control::{Control, escape_control_codes, strip_control_codes};
 pub use error::{ParseError, Result as ParseResult};

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`PureCapture`: deterministic, environment-independent console capture.**
+  `PureConsoleOptions` takes every host-sensitive input explicitly (dimensions,
+  color system, theme, plus terminal, dumb-terminal and hyperlink
+  capabilities) and performs no environment, TTY, debug-file or Windows
+  render-mode discovery; contradictory capabilities (hyperlinks without a
+  non-dumb terminal) are rejected. `RenderLimits` caps work units,
+  intermediate bytes, allocated bytes and output bytes with stable,
+  allocator-independent accounting reported as `RenderUsage`. Each
+  `print`/`print_segments`/`write_str` call is transactional: on a limit hit,
+  I/O error or renderable panic, output, usage and hyperlink IDs roll back and
+  a structured `PureRenderError` is returned. The ambient `Console` behavior
+  is unchanged.
+
 ### Changed
 
 - **Faster `Console::print_segments` and `ConsoleOptions::default`** (PR #1,
