@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Faster `Console::print_segments` and `ConsoleOptions::default`** (PR #1,
+  contributed by Trey Aspelund). Segment/ANSI debug logs now take
+  `fmt::Arguments`, so nothing is formatted unless `RICH_RS_DEBUG_SEGMENTS_FILE`
+  or `RICH_RS_DEBUG_ANSI_FILE` is set (logging output is unchanged when it is).
+  `ThemeStack` holds its style maps behind an `Arc` and the default map is built
+  once and shared, so cloning `ConsoleOptions` no longer deep-copies ~200 theme
+  entries. Measured in a textual-rs Markdown viewer: per-frame
+  `print_segments` 1.6 ms to 0.45 ms, `default_styles` 0.4 ms to 0. Verified
+  against textual-rs: pty_parity 186/186 and visual parity 87/87 unchanged.
+
 ## [1.3.0] - 2026-09-07
 
 ### Added
