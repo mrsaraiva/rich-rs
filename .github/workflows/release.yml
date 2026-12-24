@@ -98,7 +98,7 @@ jobs:
           name="rich-ffi-${version}-${{ matrix.target }}"
           out="ffi/target/${{ matrix.target }}/release"
           grep -Fxq '#define RICH_FFI_ABI_VERSION 2' ffi/include/rich.h
-          test "$(grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(' ffi/include/rich.h)" -eq 125
+          test "$(grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(' ffi/include/rich.h)" -eq 126
           mkdir -p "pkg/${name}/include" "pkg/${name}/lib" "pkg/${name}/examples"
           cp ffi/include/rich.h ffi/include/rich.hpp "pkg/${name}/include/"
           cp ffi/examples/demo.c ffi/examples/demo.cpp "pkg/${name}/examples/"
@@ -115,7 +115,7 @@ jobs:
           tar -tzf "${name}.tar.gz" | grep -Fx "${name}/examples/demo.c" >/dev/null
           tar -tzf "${name}.tar.gz" | grep -Fx "${name}/examples/demo.cpp" >/dev/null
           test "$(tar -xOzf "${name}.tar.gz" "${name}/include/rich.h" | \
-            grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(')" -eq 125
+            grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(')" -eq 126
           echo "name=${name}" >> "$GITHUB_OUTPUT"
           echo "--- packaged ${name}.tar.gz ---"
           tar -tzf "${name}.tar.gz"
@@ -140,7 +140,7 @@ jobs:
           root="pkg/${name}"
           grep -Fq ".version = \"${version}\"" bindings/zig/build.zig.zon
           grep -Fxq '#define RICH_FFI_ABI_VERSION 2' ffi/include/rich.h
-          test "$(grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(' ffi/include/rich.h)" -eq 125
+          test "$(grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(' ffi/include/rich.h)" -eq 126
           mkdir -p "${root}/include"
           cp bindings/zig/build.zig bindings/zig/build.zig.zon \
              bindings/zig/README.md "${root}/"
@@ -154,7 +154,7 @@ jobs:
           tar -xOzf "${name}.tar.gz" "${name}/include/rich.h" | \
             grep -Fx '#define RICH_FFI_ABI_VERSION 2' >/dev/null
           test "$(tar -xOzf "${name}.tar.gz" "${name}/include/rich.h" | \
-            grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(')" -eq 125
+            grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(')" -eq 126
           echo "name=${name}" >> "$GITHUB_OUTPUT"
           tar -tzf "${name}.tar.gz"
       - uses: actions/upload-artifact@v7
@@ -186,7 +186,7 @@ jobs:
           tar -xOzf "${name}.tar.gz" "${name}/include/rich.h" | \
             grep -Fx '#define RICH_FFI_ABI_VERSION 2' >/dev/null
           test "$(tar -xOzf "${name}.tar.gz" "${name}/include/rich.h" | \
-            grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(')" -eq 125
+            grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(')" -eq 126
           echo "name=${name}" >> "$GITHUB_OUTPUT"
           tar -tzf "${name}.tar.gz"
       - uses: actions/upload-artifact@v7
@@ -210,7 +210,7 @@ jobs:
       - name: Build native and managed libraries
         run: |
           grep -Fxq '#define RICH_FFI_ABI_VERSION 2' ffi/include/rich.h
-          test "$(grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(' ffi/include/rich.h)" -eq 125
+          test "$(grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(' ffi/include/rich.h)" -eq 126
           cargo build --release --manifest-path ffi/Cargo.toml
           dotnet restore bindings/csharp/RichRs.sln --locked-mode
           dotnet build bindings/csharp/RichRs.sln --configuration Release --no-restore
@@ -250,7 +250,7 @@ jobs:
       - name: Build native FFI
         run: |
           grep -Fxq '#define RICH_FFI_ABI_VERSION 2' ffi/include/rich.h
-          test "$(grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(' ffi/include/rich.h)" -eq 125
+          test "$(grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(' ffi/include/rich.h)" -eq 126
           cargo build --release --manifest-path ffi/Cargo.toml
       - name: Install pinned Node dependencies and verify package inventory
         run: |
@@ -272,7 +272,7 @@ jobs:
           tar -xOzf "$name" package/include/rich.h | \
             grep -Fx '#define RICH_FFI_ABI_VERSION 2' >/dev/null
           test "$(tar -xOzf "$name" package/include/rich.h | \
-            grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(')" -eq 125
+            grep -Ec '^(RichResult|void|uint32_t) rich_[a-z0-9_]+\(')" -eq 126
           echo "name=$name" >> "$GITHUB_OUTPUT"
           tar -tzf "$name"
       - uses: actions/upload-artifact@v7

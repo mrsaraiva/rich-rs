@@ -118,6 +118,7 @@ comptime {
         raw.rich_spinner_free,
         raw.rich_panel_new,
         raw.rich_panel_set_title,
+        raw.rich_panel_set_title_plain,
         raw.rich_panel_set_subtitle,
         raw.rich_panel_set_box,
         raw.rich_panel_set_expand,
@@ -159,5 +160,5 @@ comptime {
         raw.rich_tree_finish,
         raw.rich_tree_free,
     };
-    if (functions.len != 125) @compileError("rich-ffi ABI v2 must expose exactly 125 functions");
+    if (functions.len != 126) @compileError("rich-ffi ABI v2 must expose exactly 126 functions");
 }

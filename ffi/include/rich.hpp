@@ -496,6 +496,7 @@ public:
         detail::ensure_abi(); detail::check(rich_panel_new(content.get(), handle_.address()));
     }
     Panel& set_title(std::string_view v) { detail::check(rich_panel_set_title(handle_.get(), detail::str(v))); return *this; }
+    Panel& set_title_plain(std::string_view v) { detail::check(rich_panel_set_title_plain(handle_.get(), detail::str(v))); return *this; }
     Panel& set_subtitle(std::string_view v) { detail::check(rich_panel_set_subtitle(handle_.get(), detail::str(v))); return *this; }
     Panel& set_box(Box v) { detail::check(rich_panel_set_box(handle_.get(), static_cast<std::uint32_t>(v))); return *this; }
     Panel& set_expand(bool v) { detail::check(rich_panel_set_expand(handle_.get(), v ? 1 : 0)); return *this; }

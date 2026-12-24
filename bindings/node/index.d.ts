@@ -141,6 +141,7 @@ export interface TableColumnOptions {
 export class Panel implements Owner {
   constructor(content: Renderable);
   setTitle(title: string): this;
+  setTitlePlain(title: string): this;
   setSubtitle(subtitle: string): this;
   setBox(box: BoxValue): this;
   setExpand(expand: boolean): this;

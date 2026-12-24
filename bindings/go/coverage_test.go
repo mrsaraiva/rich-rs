@@ -34,8 +34,8 @@ func TestCanonicalHeaderSymbolCoverage(t *testing.T) {
 	sort.Strings(headerSymbols)
 	inventory := append([]string(nil), nativeSymbolInventory...)
 	sort.Strings(inventory)
-	if len(headerSymbols) != 125 {
-		t.Fatalf("header symbols = %d, want 125", len(headerSymbols))
+	if len(headerSymbols) != 126 {
+		t.Fatalf("header symbols = %d, want 126", len(headerSymbols))
 	}
 	if strings.Join(headerSymbols, "\n") != strings.Join(inventory, "\n") {
 		t.Fatalf("symbol inventory drift\nheader=%v\ninventory=%v", headerSymbols, inventory)

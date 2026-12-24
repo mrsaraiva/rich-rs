@@ -1,4 +1,4 @@
-use rich_rs::Panel;
+use rich_rs::{Panel, Text};
 
 use crate::common::{
     box_from_id, destroy, ffi_call, finish, init_out, parse_style, required_mut, required_ref,
@@ -40,6 +40,15 @@ pub extern "C" fn rich_panel_set_title(panel: *mut RichPanel, title: RichStr) ->
     ffi_call(|| {
         let title = unsafe { rich_str(title)? }.to_owned();
         map_panel(panel, |panel| panel.with_title(title))
+    })
+}
+
+#[unsafe(no_mangle)]
+/// Set the panel title as literal plain text without parsing Rich markup tags.
+pub extern "C" fn rich_panel_set_title_plain(panel: *mut RichPanel, title: RichStr) -> RichResult {
+    ffi_call(|| {
+        let title = unsafe { rich_str(title)? }.to_owned();
+        map_panel(panel, |panel| panel.with_title_text(Text::plain(title)))
     })
 }
 

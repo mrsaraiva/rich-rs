@@ -10,8 +10,8 @@ public sealed class AbiTests
     {
         RichRuntime.EnsureAbi();
         Assert.Equal(2U, RichRuntime.AbiVersion);
-        Assert.Equal("1.4.0", RichRuntime.Version);
-        Assert.Equal(new Version(1, 4, 0, 0), typeof(RichRuntime).Assembly.GetName().Version);
+        Assert.Equal("1.5.0", RichRuntime.Version);
+        Assert.Equal(new Version(1, 5, 0, 0), typeof(RichRuntime).Assembly.GetName().Version);
         Assert.Equal(new JsonOptions(2, true, false), new JsonOptions());
         Assert.Equal(IntPtr.Size + sizeof(ulong), Marshal.SizeOf<NativeRichStr>());
         Assert.Equal(IntPtr.Size + sizeof(ulong), Marshal.SizeOf<NativeRichBuffer>());
@@ -62,11 +62,11 @@ public sealed class AbiTests
     }
 
     [Fact]
-    public void All125HeaderFunctionsAreProjectedAndExported()
+    public void All126HeaderFunctionsAreProjectedAndExported()
     {
         HashSet<string> header = TestSupport.HeaderSymbols();
         HashSet<string> projected = TestSupport.ProjectedSymbols();
-        Assert.Equal(125, header.Count);
+        Assert.Equal(126, header.Count);
         Assert.Equal(header.Order(), projected.Order());
 
         string nativePath = Environment.GetEnvironmentVariable(NativeLibraryResolver.OverrideVariable)

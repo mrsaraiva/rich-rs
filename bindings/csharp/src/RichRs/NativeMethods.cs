@@ -280,6 +280,9 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "rich_panel_set_title")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial uint PanelSetTitle(nint value, NativeRichStr title);
+    [LibraryImport(Library, EntryPoint = "rich_panel_set_title_plain")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint PanelSetTitlePlain(nint value, NativeRichStr title);
     [LibraryImport(Library, EntryPoint = "rich_panel_set_subtitle")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial uint PanelSetSubtitle(nint value, NativeRichStr subtitle);

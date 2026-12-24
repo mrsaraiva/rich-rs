@@ -131,7 +131,7 @@ func (r *closeAttemptRenderer) Render(_ RenderOptions, sink *SegmentSink) error 
 
 func TestABIV2LayoutsConstantsAndInventory(t *testing.T) {
 	requireNoError(t, EnsureABI())
-	if ABIVersion != 2 || BoxNone != 14 || len(nativeSymbolInventory) != 125 {
+	if ABIVersion != 2 || BoxNone != 14 || len(nativeSymbolInventory) != 126 {
 		t.Fatalf("ABI=%d BoxNone=%d symbols=%d", ABIVersion, BoxNone, len(nativeSymbolInventory))
 	}
 	layout := nativeLayoutInfo()

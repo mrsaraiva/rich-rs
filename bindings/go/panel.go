@@ -27,6 +27,12 @@ func (p *Panel) SetTitle(v string) error {
 	}
 	return withOwner(p.state, func(h nativeHandle) error { return nativeStringSetter(hPanel, 0, h, v) })
 }
+func (p *Panel) SetTitlePlain(v string) error {
+	if p == nil {
+		return ErrInvalidState
+	}
+	return withOwner(p.state, func(h nativeHandle) error { return nativeStringSetter(hPanel, 4, h, v) })
+}
 func (p *Panel) SetSubtitle(v string) error {
 	if p == nil {
 		return ErrInvalidState

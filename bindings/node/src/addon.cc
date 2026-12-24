@@ -1048,6 +1048,8 @@ Napi::Value PanelConstructor(const Napi::CallbackInfo& info) {
 }
 
 STRING_SETTER(PanelSetTitle, OwnerKind::Panel, RichPanel, rich_panel_set_title, "Panel.setTitle")
+STRING_SETTER(PanelSetTitlePlain, OwnerKind::Panel, RichPanel, rich_panel_set_title_plain,
+              "Panel.setTitlePlain")
 STRING_SETTER(PanelSetSubtitle, OwnerKind::Panel, RichPanel, rich_panel_set_subtitle,
               "Panel.setSubtitle")
 U32_SETTER(PanelSetBox, OwnerKind::Panel, RichPanel, rich_panel_set_box, "Panel.setBox")
@@ -1640,6 +1642,7 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   SetStaticMethod(env, table, "grid", TableGrid);
   RegisterClass(env, exports, OwnerKind::Panel, PanelConstructor,
                 {{"setTitle", PanelSetTitle},
+                 {"setTitlePlain", PanelSetTitlePlain},
                  {"setSubtitle", PanelSetSubtitle},
                  {"setBox", PanelSetBox},
                  {"setExpand", PanelSetExpand},

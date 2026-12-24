@@ -16,6 +16,8 @@ public sealed class Panel : IDisposable
 
     /// <summary>Sets the panel title.</summary>
     public void SetTitle(string title) => WithString(title, NativeMethods.PanelSetTitle);
+    /// <summary>Sets the panel title as literal plain text without parsing Rich markup.</summary>
+    public void SetTitlePlain(string title) => WithString(title, NativeMethods.PanelSetTitlePlain);
     /// <summary>Sets the panel subtitle.</summary>
     public void SetSubtitle(string subtitle) => WithString(subtitle, NativeMethods.PanelSetSubtitle);
     /// <summary>Sets the box style.</summary>

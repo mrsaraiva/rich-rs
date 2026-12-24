@@ -197,12 +197,14 @@ int main(void) {
     RichPanel *panel = NULL;
     assert(rich_panel_new(content, &panel) == RICH_OK);
     assert(rich_panel_set_title(panel, rich_str("C11")) == RICH_OK);
+    assert(rich_panel_set_title_plain(panel, rich_str("C11 [plain]")) == RICH_OK);
     RichRenderable *nested = NULL;
     assert(rich_panel_finish(&panel, &nested) == RICH_OK && panel == NULL);
 
     RichBuffer output = {NULL, 0};
     assert(rich_console_render(console, nested, &output) == RICH_OK);
     assert(output.data != NULL && output.len != 0);
+    assert(count_bytes(&output, "C11 [plain]") == 1);
     rich_buffer_free(&output);
     assert(output.data == NULL && output.len == 0);
 

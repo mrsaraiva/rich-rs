@@ -3,7 +3,7 @@
 Safe Zig 0.16.0 bindings for the `rich-ffi` ABI version 2. The Zig package owns no
 rendering logic: it checks and projects the generated C ABI while rich-rs does
 all parsing and rendering. Its low-level import exhaustively checks the frozen
-125-function inventory.
+126-function inventory.
 
 ## Requirements
 
@@ -56,8 +56,8 @@ URL, version, and package hash with values from the release):
 ```zig
 .dependencies = .{
     .rich = .{
-        .url = "https://github.com/mrsaraiva/rich-rs/releases/download/v1.4.0/rich-zig-1.4.0.tar.gz",
-        .hash = "rich-1.4.0-<zig-package-hash>",
+        .url = "https://github.com/mrsaraiva/rich-rs/releases/download/v1.5.0/rich-zig-1.5.0.tar.gz",
+        .hash = "rich-1.5.0-<zig-package-hash>",
     },
 },
 ```

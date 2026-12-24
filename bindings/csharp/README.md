@@ -2,17 +2,17 @@
 
 `RichRs.Native` is the safe .NET 10 / C# 14 projection of the `rich-ffi`
 native ABI. Rust remains the only rendering implementation. The managed
-package checks ABI version 2 and its exact 125-symbol inventory, converts native result codes to typed
+package checks ABI version 2 and its exact 126-symbol inventory, converts native result codes to typed
 exceptions, and exposes every native family without exposing raw pointers.
 
 ## Requirements and native loading
 
 - .NET 10 LTS.
-- A target-matching `rich-ffi` shared library at version 1.4.0.
+- A target-matching `rich-ffi` shared library at version 1.5.0.
 
 The NuGet package intentionally contains only managed assemblies, XML API
 documentation, and metadata. Pair it with the matching
-`rich-ffi-1.4.0-<target>` release artifact. A Linux library cannot be used on
+`rich-ffi-1.5.0-<target>` release artifact. A Linux library cannot be used on
 macOS or Windows, and architecture must match the process.
 
 The resolver first honors an absolute `RICH_RS_NATIVE_LIBRARY` path. Otherwise
@@ -43,7 +43,7 @@ RICH_RS_NATIVE_LIBRARY="$PWD/ffi/target/debug/librich_ffi.so" \
     --configuration Release --no-build -- --parity
 
 RICH_RS_NATIVE_LIBRARY="$PWD/ffi/target/debug/librich_ffi.so" \
-  bindings/csharp/package-release.sh 1.4.0 /tmp/rich-csharp-package
+  bindings/csharp/package-release.sh 1.5.0 /tmp/rich-csharp-package
 ```
 
 On Windows, set the override to `rich_ffi.dll`; on macOS, use

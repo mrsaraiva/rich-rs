@@ -613,6 +613,10 @@ pub const Panel = struct {
         try check(raw.rich_panel_set_title(try requireHandle(raw.RichPanel, self.handle), try nativeString(value)));
     }
 
+    pub fn setTitlePlain(self: *Panel, value: []const u8) Error!void {
+        try check(raw.rich_panel_set_title_plain(try requireHandle(raw.RichPanel, self.handle), try nativeString(value)));
+    }
+
     pub fn setSubtitle(self: *Panel, value: []const u8) Error!void {
         try check(raw.rich_panel_set_subtitle(try requireHandle(raw.RichPanel, self.handle), try nativeString(value)));
     }

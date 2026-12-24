@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-23
+
+### Added
+
+- **`rich_panel_set_title_plain` / `Panel::set_title_plain` across C, C++, Go, C#, Node, and Zig bindings.** Sets a panel title using `Text::plain` so literal bracketed strings (such as `kvkiller [model-id]`) are preserved verbatim instead of being parsed as Rich markup tags. `rich_panel_set_title` / `set_title` remains unchanged for backwards compatibility. ABI v2 now exports 126 functions.
+
 ## [1.4.0] - 2026-12-16
 
 ### Added

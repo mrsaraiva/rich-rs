@@ -520,6 +520,9 @@ RichResult rich_panel_new(const RichRenderable *content, RichPanel **out_panel);
 
 RichResult rich_panel_set_title(RichPanel *panel, RichStr title);
 
+// Set the panel title as literal plain text without parsing Rich markup tags.
+RichResult rich_panel_set_title_plain(RichPanel *panel, RichStr title);
+
 RichResult rich_panel_set_subtitle(RichPanel *panel, RichStr subtitle);
 
 RichResult rich_panel_set_box(RichPanel *panel, uint32_t box_id);

@@ -128,6 +128,11 @@ int main() {
     panel.set_title("borrowed").set_box(rich::Box::Rounded);
     auto panel_renderable = panel.finish();
 
+    rich::Panel plain_title_panel(content);
+    plain_title_panel.set_title_plain("kvkiller [model-id]").set_box(rich::Box::Rounded);
+    auto plain_title_out = console.render(plain_title_panel.finish());
+    assert(plain_title_out.find("kvkiller [model-id]") != std::string::npos);
+
     rich::Columns columns;
     columns.add(content).add(panel_renderable).set_padding(0, 1);
     auto nested = columns.finish();

@@ -18,8 +18,8 @@ const inventoryNames = [...inventory.matchAll(/RICH_NATIVE_SYMBOL\((rich_[a-z0-9
   .map((match) => match[1])
   .sort();
 
-if (headerNames.length !== 125) {
-  throw new Error(`expected 125 canonical symbols, found ${headerNames.length}`);
+if (headerNames.length !== 126) {
+  throw new Error(`expected 126 canonical symbols, found ${headerNames.length}`);
 }
 if (JSON.stringify(headerNames) !== JSON.stringify(inventoryNames)) {
   const missing = headerNames.filter((name) => !inventoryNames.includes(name));

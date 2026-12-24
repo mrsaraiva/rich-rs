@@ -22,7 +22,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-rich-rs = "1.4.0"
+rich-rs = "1.5.0"
 ```
 
 Run the demo to see rich-rs in action:
@@ -35,7 +35,7 @@ cargo run --example demo
 
 The Rust demo in [`examples/demo.rs`](examples/demo.rs) is the canonical feature card for the
 C, C++, Zig 0.16, Go 1.27, .NET 10, and Node 24/22 bindings. All projections use the same
-`rich-ffi` ABI v2 rendering engine and exhaustively account for its 125 exported functions;
+`rich-ffi` ABI v2 rendering engine and exhaustively account for its 126 exported functions;
 there is no separate renderer or Python binding behind them.
 
 ABI v2 includes the grid/configured-column and alternating-row table features used by the

@@ -39,7 +39,7 @@ claim based on this Linux job.
 Node-API 10 gives one addon ABI across the maintained Node 22/24 runtime lines. The build
 uses C++ exceptions for `node-addon-api`, disables RTTI, enables warnings as errors, and does
 not use `NAPI_EXPERIMENTAL`, NAN, direct V8 APIs, or runtime FFI packages.
-The addon requires `rich-ffi` ABI version 2 and mechanically inventories all 125 exported
+The addon requires `rich-ffi` ABI version 2 and mechanically inventories all 126 exported
 functions from the generated header.
 
 ## Ownership, errors, and values
@@ -149,10 +149,10 @@ CSI nor OSC control sequences.
 npm run format:check
 npm run typecheck
 npm run package:check
-./package-release.sh 1.4.0 /tmp/rich-node-package
+./package-release.sh 1.5.0 /tmp/rich-node-package
 ```
 
-The package check compares the compiled symbol inventory with all 125 declarations in the
+The package check compares the compiled symbol inventory with all 126 declarations in the
 canonical generated header. `package-release.sh` stages source, metadata, the canonical
 header and MIT license, excludes host binaries/build output, creates the npm `.tgz`, extracts
 it, rebuilds against the supplied matching FFI archive, and loads the resulting consumer.

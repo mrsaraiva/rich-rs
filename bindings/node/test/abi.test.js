@@ -10,7 +10,7 @@ const rich = require('..');
 
 test('ABI, package version, layouts, and stable result mapping', () => {
   assert.doesNotThrow(() => rich.ensureAbi());
-  assert.equal(rich.version(), '1.4.0');
+  assert.equal(rich.version(), '1.5.0');
   assert.equal(rich._testing.constants.ABI_VERSION, 2);
   assert.equal(rich._testing.constants.RESULT_SIZE, 4);
   assert.ok(rich._testing.constants.STR_SIZE >= 16);
@@ -41,7 +41,7 @@ test('ABI, package version, layouts, and stable result mapping', () => {
 
 test('native buffer RAII covers success and every exception path', () => {
   const before = rich._testing.buffer('stats');
-  assert.equal(rich._testing.buffer('success'), '1.4.0');
+  assert.equal(rich._testing.buffer('success'), '1.5.0');
   assert.equal(rich._testing.buffer('stats'), before + 1n);
   assert.throws(() => rich._testing.buffer('throw'), /injected/);
   assert.equal(rich._testing.buffer('stats'), before + 2n);
@@ -161,7 +161,7 @@ test('finish reconciles the complete input/output/result ownership matrix', () =
   assert.equal(rich._testing.handle('stats'), beforeReuse);
 });
 
-test('compiled inventory exactly accounts for all 125 canonical functions', () => {
+test('compiled inventory exactly accounts for all 126 canonical functions', () => {
   const header = fs.readFileSync(path.resolve(__dirname, '../../../ffi/include/rich.h'), 'utf8');
   const inventory = fs.readFileSync(path.resolve(__dirname, '../src/native_symbols.inc'), 'utf8');
   const declarations = [
@@ -170,6 +170,6 @@ test('compiled inventory exactly accounts for all 125 canonical functions', () =
   const projected = [...inventory.matchAll(/RICH_NATIVE_SYMBOL\((rich_[a-z0-9_]+)\)/g)].map(
     (match) => match[1],
   );
-  assert.equal(declarations.length, 125);
+  assert.equal(declarations.length, 126);
   assert.deepEqual(projected.sort(), declarations.sort());
 });

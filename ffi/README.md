@@ -5,7 +5,7 @@ of [rich-rs](..). Rendering and allocation stay in Rust; language packages add
 only idiomatic ownership and error handling over this boundary. `rich.h` is the
 exhaustive ABI and `rich.hpp` is the reference safe C++ projection.
 
-ABI v2 contains exactly 125 exported functions. It adds native grid/configured
+ABI v2 contains 126 exported functions (including `rich_panel_set_title_plain` for literal panel titles). It adds native grid/configured
 table construction, alternating row styles, Syntax indentation guides, Pretty,
 and a synchronous custom-renderable adapter. The canonical full feature card is
 [`examples/demo.rs`](../examples/demo.rs); maintained foreign demos construct
